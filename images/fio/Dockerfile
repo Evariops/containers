@@ -64,6 +64,8 @@ WORKDIR /src
 COPY go.mod ./
 COPY cmd/ ./cmd/
 
+RUN CGO_ENABLED=0 go test ./...
+
 RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /fio-controller ./cmd/fio-controller/
 
 # ============================================================================
