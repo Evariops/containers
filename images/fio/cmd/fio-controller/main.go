@@ -19,6 +19,9 @@ import (
 	"time"
 )
 
+// fioPath is a variable for the tests.
+var fioPath = "/usr/local/bin/fio"
+
 type State string
 
 const (
@@ -169,15 +172,11 @@ func (c *Controller) Start(args []string) error {
 	c.outputBuf.Reset()
 	c.done = make(chan struct{})
 
-	c.cmd = exec.Command("/usr/local/bin/fio", args...)
-	stdout, err := c.cmd.StdoutPipe()
-	if err != nil {
-		return fmt.Errorf("stdout pipe: %w", err)
-	}
-	stderr, err := c.cmd.StderrPipe()
-	if err != nil {
-		return fmt.Errorf("stderr pipe: %w", err)
-	}
+	// fio's output goes to the container's log and to the capture buffer. Wait returns once it
+	// has all been copied: read from StdoutPipe instead, what was left when fio exited was lost.
+	c.cmd = exec.Command(fioPath, args...)
+	c.cmd.Stdout = io.MultiWriter(os.Stdout, c.outputBuf)
+	c.cmd.Stderr = io.MultiWriter(os.Stderr, c.outputBuf)
 
 	if err := c.cmd.Start(); err != nil {
 		return fmt.Errorf("start fio: %w", err)
@@ -189,14 +188,6 @@ func (c *Controller) Start(args []string) error {
 		StartedAt: &now,
 		Args:      args,
 	}
-
-	// Stream output to both stdout/stderr and the capture buffer
-	go func() {
-		_, _ = io.Copy(io.MultiWriter(os.Stdout, c.outputBuf), stdout)
-	}()
-	go func() {
-		_, _ = io.Copy(io.MultiWriter(os.Stderr, c.outputBuf), stderr)
-	}()
 
 	// Wait for fio to exit
 	go func() {
